@@ -552,7 +552,7 @@ const STR = {
     continue: 'Continue', newGame: 'New career', settings: 'Settings', back: 'Back', hrForm: 'HR ONBOARDING FORM', newHire: 'NEW HIRE',
     nameTitle: 'Your name, please', namePrompt: 'It goes on your desk nameplate. And one day, on his door.', clockIn: 'Clock in', defaultName: 'Employee #47',
     general: 'General', display: 'Display', controls: 'Controls', language: 'Language', volume: 'Volume', shake: 'Camera shake', difficulty: 'Boss temper', diffSub: 'How fast he loses patience',
-    easy: 'Calm', normal: 'Grumpy', hard: 'Volcanic', sensitivity: 'Mouse sensitivity', invertY: 'Invert mouse Y', fov: 'Field of view', quality: 'Graphics', high: 'High', low: 'Low',
+    easy: 'Calm', normal: 'Grumpy', hard: 'Volcanic', sensitivity: 'Mouse sensitivity', invertY: 'Invert mouse Y', fov: 'Field of view', quality: 'Graphics', ultra: 'Ultra', high: 'High', low: 'Low',
     resetDefaults: 'Reset to defaults', pressKey: 'Press a key…',
     bindHint: 'Click a slot, then press any key or mouse button. Esc cancels, Backspace clears. At the computer, Esc stands you up.',
     act_forward: 'Walk forward', act_back: 'Walk back', act_left: 'Step left', act_right: 'Step right', act_run: 'Run', act_interact: 'Interact', act_bossKey: 'Boss key (hide fun apps)',
@@ -675,7 +675,7 @@ const STR = {
     continue: 'كمّل', newGame: 'وظيفة جديدة', settings: 'الإعدادات', back: 'رجوع', hrForm: 'نموذج الموارد البشرية', newHire: 'موظف جديد',
     nameTitle: 'اسمك لو سمحت', namePrompt: 'بينكتب على لوحة مكتبك. وبيوم من الأيام، على بابه.', clockIn: 'بصّم حضور', defaultName: 'الموظف رقم ٤٧',
     general: 'عام', display: 'العرض', controls: 'التحكم', language: 'اللغة', volume: 'الصوت', shake: 'اهتزاز الكاميرا', difficulty: 'عصبية المدير', diffSub: 'قد إيش صبره قصير',
-    easy: 'هادي', normal: 'معصّب', hard: 'بركان', sensitivity: 'حساسية الماوس', invertY: 'عكس حركة الماوس العمودية', fov: 'مجال الرؤية', quality: 'الرسوميات', high: 'عالية', low: 'منخفضة',
+    easy: 'هادي', normal: 'معصّب', hard: 'بركان', sensitivity: 'حساسية الماوس', invertY: 'عكس حركة الماوس العمودية', fov: 'مجال الرؤية', quality: 'الرسوميات', ultra: 'خارقة', high: 'عالية', low: 'منخفضة',
     resetDefaults: 'استعادة الافتراضي', pressKey: 'اضغط زرًا…',
     bindHint: 'اضغط على خانة ثم أي زر في الكيبورد أو الماوس. Esc للإلغاء، Backspace للمسح. وأنت على الكمبيوتر، Esc يقوّمك.',
     act_forward: 'امشِ قدّام', act_back: 'امشِ ورا', act_left: 'يسار', act_right: 'يمين', act_run: 'ركض', act_interact: 'تفاعل', act_bossKey: 'زر الطوارئ (يخفي التسلية)',
@@ -1027,13 +1027,89 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9d2bd); scene.fog = new THREE.Fog(0xd9d2bd, 18, 46);
 const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, .05, 120); camera.rotation.order = 'YXZ';
-function applyQuality() { renderer.setPixelRatio(S.quality === 'high' ? Math.min(devicePixelRatio, 2) : 1); renderer.setSize(innerWidth, innerHeight, false); }
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); });
+function applyQuality() { renderer.setPixelRatio(S.quality === 'low' ? 1 : Math.min(devicePixelRatio, S.quality === 'ultra' ? 2 : 1.5)); renderer.setSize(innerWidth, innerHeight, false); if (typeof POST !== 'undefined') POST.resize(); if (typeof dl !== 'undefined') dl.castShadow = S.quality !== 'low'; }
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); POST.resize(); });
 scene.add(new THREE.HemisphereLight(0xfffbea, 0x8a8270, .85));
 scene.add(new THREE.AmbientLight(0xffffff, .28));
 const dl = new THREE.DirectionalLight(0xfff4dd, .55); dl.position.set(-6, 14, 8); scene.add(dl);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; dl.castShadow = true; dl.shadow.mapSize.set(2048, 2048); dl.shadow.bias = -.0006; dl.shadow.normalBias = .02;
 Object.assign(dl.shadow.camera, { left: -22, right: 22, top: 14, bottom: -14, near: 1, far: 40 }); dl.shadow.camera.updateProjectionMatrix();
+
+/* ---------- post-processing: SSAO, bloom, ACES grade, vignette, grain, FXAA ---------- */
+const POST = (() => {
+  const fsGeo = new THREE.PlaneGeometry(2, 2), fsScene = new THREE.Scene(), fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new THREE.Mesh(fsGeo); quad.frustumCulled = false; fsScene.add(quad);
+  const hf = renderer.capabilities.isWebGL2 || renderer.extensions.has('OES_texture_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const mk = (w, h, depth) => { const r = new THREE.WebGLRenderTarget(w, h, { type: hf, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); if (depth) { r.depthTexture = new THREE.DepthTexture(w, h); r.depthTexture.type = THREE.UnsignedIntType; } return r; };
+  let main = mk(4, 4, true), b1 = mk(2, 2), b2 = mk(2, 2), ok = true;
+  const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+  const bright = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uTh: { value: 1.7 } }, vertexShader: VS, depthTest: false, depthWrite: false,
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float uTh; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(.2126,.7152,.0722)); gl_FragColor = vec4(c * smoothstep(uTh, uTh + .6, l), 1.); }' });
+  const blur = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: VS, depthTest: false, depthWrite: false,
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform vec2 uDir; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb * .227; c += (texture2D(tDiffuse, vUv + uDir * 1.385).rgb + texture2D(tDiffuse, vUv - uDir * 1.385).rgb) * .316; c += (texture2D(tDiffuse, vUv + uDir * 3.23).rgb + texture2D(tDiffuse, vUv - uDir * 3.23).rgb) * .07; gl_FragColor = vec4(c, 1.); }' });
+  const fin = new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tBloom: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: camera.near }, uFar: { value: camera.far },
+      uAO: { value: 1 }, uBloom: { value: .14 }, uExp: { value: 1.05 }, uTime: { value: 0 }, uVig: { value: .28 }, uHurt: { value: 0 } },
+    vertexShader: VS, depthTest: false, depthWrite: false,
+    fragmentShader: `
+      uniform sampler2D tDiffuse, tDepth, tBloom; uniform vec2 uRes; uniform float uNear, uFar, uAO, uBloom, uExp, uTime, uVig, uHurt; varying vec2 vUv;
+      float linr(float r){ float z = r * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
+      float raw(vec2 uv){ return texture2D(tDepth, uv).x; }
+      float lin(vec2 uv){ return linr(raw(uv)); }
+      vec3 rrt(vec3 v){ vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .432951) + .238081; return a / b; }
+      vec3 aces(vec3 c){ const mat3 I = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777); const mat3 O = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602);
+        return clamp(O * rrt(I * (c / .6)), 0., 1.); }
+      vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(.41666)) - .055, step(.0031308, c)); }
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      vec3 tap(vec2 uv){ return texture2D(tDiffuse, uv).rgb; }
+      void main(){
+        vec2 px = 1. / uRes;
+        // FXAA-lite: blend along luma edges
+        vec3 c = tap(vUv), cn = tap(vUv + vec2(0., px.y)), cs = tap(vUv - vec2(0., px.y)), ce = tap(vUv + vec2(px.x, 0.)), cw = tap(vUv - vec2(px.x, 0.));
+        vec3 W = vec3(.299, .587, .114); float lc = dot(c, W), ln = dot(cn, W), ls = dot(cs, W), le = dot(ce, W), lw = dot(cw, W);
+        float mx = max(lc, max(max(ln, ls), max(le, lw))), mn = min(lc, min(min(ln, ls), min(le, lw)));
+        if (mx - mn > max(.06, mx * .2)) { vec2 dir = normalize(vec2(-((ln + ls) - (le + lw)), (ln + le) - (ls + lw)) + 1e-5) * px;
+          c = mix(c, .5 * (tap(vUv + dir * .5) + tap(vUv - dir * .5)), .6); }
+        // depth-only SSAO
+        if (uAO > 0.) {
+          float d = lin(vUv); if (d < uFar * .9) {
+            vec2 ip = floor(mod(vUv * uRes, 4.)); float bay = mod(ip.x * 4. + ip.y * 11., 16.) / 16.;
+            float occ = 0., r = clamp(.32 / d, .0015, .025), a = bay * 6.283;
+            for (int i = 0; i < 6; i++) { float fi = float(i); float ang = a + fi * 1.0472; vec2 o = vec2(cos(ang), sin(ang) * uRes.x / uRes.y) * r * (.35 + fi * .13);
+              float r1 = raw(vUv + o), r2 = raw(vUv - o); float d1 = d - linr(r1), d2 = d - linr(r2), m = d - linr((r1 + r2) * .5);
+              occ += smoothstep(.003, .04, m) * (1. - smoothstep(.25, .6, max(d1, d2))); }
+            c *= 1. - uAO * min(.4, .45 * occ / 6.); } }
+        c += texture2D(tBloom, vUv).rgb * uBloom;
+        c = aces(c * uExp);
+        c = toSRGB(c);
+        // grade: gentle contrast, saturation, warm highlights / cool shadows
+        float l = dot(c, W); c = mix(vec3(l), c, 1.15); c = (c - .5) * 1.08 + .5;
+        c += vec3(.012, .006, -.004) * smoothstep(.4, 1., l) + vec3(-.01, 0., .018) * (1. - smoothstep(0., .45, l));
+        vec2 q = vUv - .5; c *= 1. - uVig * dot(q, q) * 2.2;
+        c = mix(c, vec3(.75, .05, .03), uHurt * smoothstep(.15, .7, length(q)));
+        c += (hash(vUv * uRes + fract(uTime) * 91.) - .5) * .015;
+        gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+      }` });
+  function pass(m, target) { quad.material = m; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
+  function resize() {
+    const s = new THREE.Vector2(); renderer.getDrawingBufferSize(s); if (main.width !== s.x || main.height !== s.y) { main.depthTexture.dispose(); main.dispose(); main = mk(s.x, s.y, true); }
+    const bw = Math.max(2, s.x >> 2), bh = Math.max(2, s.y >> 2); b1.setSize(bw, bh); b2.setSize(bw, bh); fin.uniforms.uRes.value.copy(s);
+  }
+  function render(hurt) {
+    renderer.toneMappingExposure = HOME ? .78 : 1.05;
+    const hx = HOME ? HX : 0; if (dl.target.position.x !== hx) { dl.position.set(hx - 6, 14, 8); dl.target.position.set(hx, 0, 0); dl.target.updateMatrixWorld(); }
+    if (!ok || S.quality === 'low') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    try {
+      renderer.setRenderTarget(main); renderer.render(scene, camera);
+      bright.uniforms.tDiffuse.value = main.texture; pass(bright, b1);
+      for (let i = 0; i < 2; i++) { blur.uniforms.tDiffuse.value = b1.texture; blur.uniforms.uDir.value.set(1 / b1.width, 0); pass(blur, b2); blur.uniforms.tDiffuse.value = b2.texture; blur.uniforms.uDir.value.set(0, 1 / b1.height); pass(blur, b1); }
+      const u = fin.uniforms; u.tDiffuse.value = main.texture; u.tDepth.value = main.depthTexture; u.tBloom.value = b1.texture;
+      u.uAO.value = S.quality === 'ultra' ? 1 : 0; u.uExp.value = HOME ? .78 : 1.05; u.uTime.value = performance.now() / 1000; u.uHurt.value = hurt || 0; u.uNear.value = camera.near; u.uFar.value = camera.far;
+      pass(fin, null);
+    } catch (e) { ok = false; console.warn('post disabled', e); renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  }
+  return { render, resize, fin };
+})();
 
 /* textures */
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
@@ -1368,7 +1444,7 @@ const NPCS = [
   return Object.assign(n, { ch, seat, voice: { fahad: 175, noura: 255, abukhalid: 112, sara: 285, badr: 205 }[n.id], bubble: null, sleep: false, anim: Math.random() * 10, standing: false, ex: null });
 });
 const bossCh = makeStick(LOOKS.hazem); scene.add(bossCh.g);
-function applyShadows() { const on = S.quality !== 'low'; renderer.shadowMap.enabled = on; dl.castShadow = on; scene.traverse(o => { if (o.isMesh && o.material !== MAT.ink && !o.material.transparent) { const p = o.geometry.parameters || {}; const big = (p.width || 0) * (p.depth || p.height || 0) > 6; o.receiveShadow = true; o.castShadow = !big; } }); }
+function applyShadows() { scene.updateMatrixWorld(true); const on = S.quality !== 'low'; renderer.shadowMap.enabled = on; dl.castShadow = on; scene.traverse(o => { if (o.isMesh && o.material !== MAT.ink && !o.material.transparent) { const p = o.geometry.parameters || {}; const big = (p.width || 0) * (p.depth || p.height || 0) > 6; const wp = new THREE.Vector3(); o.getWorldPosition(wp); o.receiveShadow = true; o.castShadow = !big && wp.y < 2.6; } }); }
 const meCh = makeStick(LOOKS.me); meCh.g.visible = false; scene.add(meCh.g);
 
 /* boss path graph */
@@ -2374,7 +2450,7 @@ function buildSettings() {
   $('#pane-display').append(
     row('fov', slider('r-fov', 60, 100, 1, () => S.fov, v => { S.fov = v; camera.fov = v; camera.updateProjectionMatrix(); }, v => v + '°')),
     row('shake', toggle('t-shake', () => S.shake, v => S.shake = v)),
-    row('quality', seg('seg-q', [['high', 'high'], ['low', 'low']], () => S.quality, v => { S.quality = v; applyQuality(); dl.castShadow = v !== 'low'; })));
+    row('quality', seg('seg-q', [['ultra', 'ultra'], ['high', 'high'], ['low', 'low']], () => S.quality, v => { S.quality = v; applyQuality(); })));
   const c = $('#pane-controls'); c.append(el('p', { cls: 'hint', 'data-i18n': 'bindHint', text: t('bindHint') }));
   ACTIONS.forEach(a => {
     const slots = [0, 1].map(i => { const b = el('button', { cls: 'bind', type: 'button', id: `bind-${a}-${i}` }); b.dataset.a = a; b.dataset.i = i; b.onclick = () => setTimeout(() => startListen(b), 0); return b; });
@@ -2662,7 +2738,7 @@ function sleepHome() {
 function leaveHome(forced) {
   const h = HOME; if (!h) return;
   HRES = { late: Math.max(0, Math.round(h.time - 510)), pj: !h.dressed, hungry: !h.ate, coffee: h.coffee, sleptLate: h.sleptLate, reportMiss: h.reportMiss };
-  HOME = null; homeHud().style.display = 'none'; toast(t('h_bus'));
+  HOME = null; mode = 'bus'; homeHud().style.display = 'none'; toast(t('h_bus'));
   $('#fade').classList.add('on'); setTimeout(() => { officeDay(); $('#fade').classList.remove('on'); }, 600);
 }
 function applyHomeResults() {
@@ -2855,7 +2931,7 @@ function frame(now) {
     if (MUS.duck !== duck) { MUS.duck = duck; AU.music.gain.setTargetAtTime(S.music * duck, AU.ctx.currentTime, .3); }
   }
   pickFocus(); updateHUD(); updateMarks();
-  renderer.render(scene, camera);
+  POST.render(Math.min(1, P.flinch * 1.2 + (BM ? BM.danger * .5 : 0)));
 }
 
 /* boot */

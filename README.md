@@ -11,6 +11,13 @@ Open `index.html` in any modern browser, or play online via GitHub Pages.
 WASD move · Mouse look · E interact · Shift run · Esc pause (all rebindable in Settings)
 
 ## Changelog
+### v1.1
+- New graphics pipeline: ambient occlusion, bloom, ACES color grading, vignette, film grain, anti-aliasing
+- New "Ultra" graphics setting (High = no AO, Low = no post-processing or shadows)
+- Real shadows inside the apartment
+- Fixed: dark squares on the floor (ceiling lights casting shadows)
+- Fixed: errors and a freeze while taking the bus from home to work
+
 ### v1.0
 - Office days, PC with apps, tasks, promotions, Employee of the Month, board vote
 - Boss mode after resigning: lazy employees, sneak attacks, traps, upgrades
