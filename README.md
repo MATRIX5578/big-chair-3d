@@ -39,6 +39,8 @@
 
 **التحكم:** ‎W A S D‎ للمشي · الفأرة للنظر · ‎E‎ للتفاعل · ‎Shift‎ للركض · ‎Esc‎ للإيقاف (تقدر تغيّرها كلها من الإعدادات)
 
+إذا المتصفح منع قفل الماوس، اضغط واسحب بالماوس عشان تتلفت، وضغطة سريعة تتفاعل.
+
 </div>
 
 ---
@@ -54,6 +56,8 @@ A 3D first-person office comedy game. You're a new employee bullied by your boss
 
 **Play:** open [the game page](https://matrix5578.github.io/big-chair-3d/) or download `index.html` and open it in any modern browser.
 **Controls:** WASD move · Mouse look · E interact · Shift run · Esc pause (all rebindable in Settings)
+
+If the browser blocks mouse lock, hold the mouse button and drag to look; a quick click interacts.
 
 **Built with:** HTML, JavaScript and [Three.js](https://threejs.org/), in a single file.
 
