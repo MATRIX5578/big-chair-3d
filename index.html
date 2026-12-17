@@ -556,7 +556,7 @@ const STR = {
     resetDefaults: 'Reset to defaults', pressKey: 'Press a key…',
     bindHint: 'Click a slot, then press any key or mouse button. Esc cancels, Backspace clears. At the computer, Esc stands you up.',
     act_forward: 'Walk forward', act_back: 'Walk back', act_left: 'Step left', act_right: 'Step right', act_run: 'Run', act_interact: 'Interact', act_bossKey: 'Boss key (hide fun apps)',
-    langAr: 'عربي', langEn: 'English', paused: 'Coffee break', resume: 'Back to work', mainMenu: 'Main menu', saveHint: 'Progress saves every evening.', clickToLook: 'Click to look around',
+    langAr: 'عربي', langEn: 'English', paused: 'Coffee break', resume: 'Back to work', mainMenu: 'Main menu', saveHint: 'Progress saves every evening.', clickToLook: 'Click to look around', dragToLook: 'Mouse lock is blocked here: hold the mouse button and drag to look',
     patience: 'Boss patience', morale: 'Morale', money: 'Balance', takeover: 'Takeover', days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'], week: 'Week {n}',
     goal: 'Takeover progress: {v}% of 51%', boardTomorrow: 'Board meeting and Employee of the Month today!',
     t_report: 'Write the sales report (your PC)', t_copier: 'Unjam the copier', t_deliver_pick: 'Grab files at the printer', t_deliver: 'Deliver files to {n}',
@@ -679,7 +679,7 @@ const STR = {
     resetDefaults: 'استعادة الافتراضي', pressKey: 'اضغط زرًا…',
     bindHint: 'اضغط على خانة ثم أي زر في الكيبورد أو الماوس. Esc للإلغاء، Backspace للمسح. وأنت على الكمبيوتر، Esc يقوّمك.',
     act_forward: 'امشِ قدّام', act_back: 'امشِ ورا', act_left: 'يسار', act_right: 'يمين', act_run: 'ركض', act_interact: 'تفاعل', act_bossKey: 'زر الطوارئ (يخفي التسلية)',
-    langAr: 'عربي', langEn: 'English', paused: 'استراحة قهوة', resume: 'ارجع للدوام', mainMenu: 'القائمة الرئيسية', saveHint: 'التقدم ينحفظ كل مساء.', clickToLook: 'انقر عشان تتحكم بالنظر',
+    langAr: 'عربي', langEn: 'English', paused: 'استراحة قهوة', resume: 'ارجع للدوام', mainMenu: 'القائمة الرئيسية', saveHint: 'التقدم ينحفظ كل مساء.', dragToLook: 'المتصفح منع قفل الماوس: اضغط واسحب بالماوس عشان تتلفت', clickToLook: 'انقر عشان تتحكم بالنظر',
     patience: 'صبر المدير', morale: 'المعنويات', money: 'الرصيد', takeover: 'الاستحواذ', days: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'], week: 'الأسبوع {n}',
     goal: 'تقدّم الاستحواذ: {v}٪ من ٥١٪', boardTomorrow: 'اليوم اجتماع المجلس وجائزة موظف الشهر!',
     t_report: 'اكتب تقرير المبيعات (كمبيوترك)', t_copier: 'صلّح آلة التصوير', t_deliver_pick: 'خذ الملفات من الطابعة', t_deliver: 'وصّل الملفات لـ{n}',
@@ -2382,9 +2382,18 @@ function refreshMain() {
    ========================================================= */
 const pressed = new Set();
 let listening = null, lockWanted = false;
-function lock() { if (!['play', 'pcExit', 'intro'].includes(mode) && mode !== 'mg') return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+let lockFail = false, lockTry = 0;
+function failLock() { if (lockFail) return; lockFail = true; if (mode === 'play') toast(t('dragToLook')); }
+function lock() {
+  if (!['play', 'pcExit', 'intro'].includes(mode) && mode !== 'mg') return;
+  if (!canvas.requestPointerLock) return failLock();
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(failLock); } catch (e) { return failLock(); }
+  // some browsers / embedded pages silently refuse the lock: fall back to drag-to-look
+  if (mode === 'play') { const n = ++lockTry; setTimeout(() => { if (n === lockTry && mode === 'play' && !document.pointerLockElement) failLock(); }, 700); }
+}
+document.addEventListener('pointerlockerror', failLock);
 document.addEventListener('pointerlockchange', () => {
-  document.body.classList.toggle('locked', !!document.pointerLockElement);
+  document.body.classList.toggle('locked', !!document.pointerLockElement); if (document.pointerLockElement) lockFail = false;
   if (!document.pointerLockElement && mode === 'play' && !document.hidden) { /* free mouse: show hint, keep playing */ }
 });
 const isBind = (a, code) => S.binds[a].includes(code);
@@ -2415,13 +2424,14 @@ addEventListener('mousedown', e => {
   if (mode === 'pc') return;
   pressed.add(code);
   if (mode === 'mg') { if (MG && MG.kind !== 'phone') mgAction(true); return; }
-  if (mode === 'play') { if (!document.pointerLockElement) { lock(); return; } if (isBind('interact', code)) interactPress(); }
+  if (mode === 'play') { if (!document.pointerLockElement && !lockFail) { lock(); return; } if (lockFail) { P.dragged = 0; if (!document.pointerLockElement) lock(); return; } if (isBind('interact', code)) interactPress(); }
 }, true);
-addEventListener('mouseup', e => { pressed.delete('Mouse' + e.button); if (mode === 'mg') mgAction(false); });
+addEventListener('mouseup', e => { if (lockFail && mode === 'play' && e.button === 0 && (P.dragged || 0) < 6 && !e.target.closest('button,input') && isBind('interact', 'Mouse0')) interactPress(); pressed.delete('Mouse' + e.button); if (mode === 'mg') mgAction(false); });
 addEventListener('contextmenu', e => { if (['play', 'mg'].includes(mode) || listening) e.preventDefault(); });
 addEventListener('mousemove', e => {
-  if (mode !== 'play' || !document.pointerLockElement) return;
-  const k = .0022 * S.sens; P.mdx = (P.mdx || 0) + clamp(e.movementX, -200, 200) * k; P.mdy = (P.mdy || 0) + clamp(e.movementY, -200, 200) * k * (S.invertY ? -1 : 1); P.turnTo = undefined;
+  if (mode !== 'play') return; const free = !document.pointerLockElement;
+  if (free && !(lockFail && e.buttons)) return; if (free) P.dragged = (P.dragged || 0) + Math.abs(e.movementX) + Math.abs(e.movementY);
+  const k = .0022 * S.sens * (free ? 1.4 : 1); P.mdx = (P.mdx || 0) + clamp(e.movementX, -200, 200) * k; P.mdy = (P.mdy || 0) + clamp(e.movementY, -200, 200) * k * (S.invertY ? -1 : 1); P.turnTo = undefined;
 });
 
 /* =========================================================
@@ -2484,7 +2494,7 @@ $('#b-set-back').onclick = () => { SFX.click(); stopListen(); show(settingsFrom)
 $('#b-reset').onclick = () => { const lang = S.lang; Object.assign(S, clone(DEFAULTS)); S.lang = lang; saveSettings(); syncers.forEach(f => f()); refreshBinds(); if (AU.sfx) { AU.sfx.gain.value = S.volume; AU.music.gain.value = S.music; } camera.fov = S.fov; camera.updateProjectionMatrix(); applyQuality(); SFX.click(); };
 $('#b-name-back').onclick = () => { SFX.click(); show('s-main'); };
 $('#b-name-go').onclick = () => { ensureAudio(); SFX.click(); $('#name-in').blur(); const n = $('#name-in').value.trim().slice(0, 16); GS = newGame(n); ending = null; saveGame(); $('#fade').classList.add('on'); try { canvas.requestPointerLock(); } catch (e) {} setTimeout(() => { startDay(); $('#fade').classList.remove('on'); }, 350); };
-function lockSoon() { try { canvas.requestPointerLock(); } catch (e) {} }
+function lockSoon() { if (lockFail) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
 $('#b-resume').onclick = resume;
 $('#b-unstuck').onclick = () => { if (pausedFrom === 'pc') pausedFrom = 'play'; $('#pc').classList.remove('on'); camAnim = null; if (HOME) P.pos.set(HX - 2.4, 0, -1.2); else P.pos.set(-14, 0, 0); P.vel.set(0, 0, 0); P.yaw = -Math.PI / 2; P.pitch = 0; P.hold = null; resume(); };
 $('#b-quit').onclick = toMenu; $('#b-quit2').onclick = toMenu;
@@ -2897,7 +2907,7 @@ function updateHUD() {
   } else pr.classList.remove('on');
   $('#crosshair').classList.toggle('target', !!focus);
   if (P.hold) { hr.style.setProperty('--p', (P.hold.t / P.hold.dur).toFixed(3)); hr.classList.add('on'); } else hr.classList.remove('on');
-  $('#looklock').classList.toggle('on', mode === 'play' && !document.pointerLockElement);
+  $('#looklock').classList.toggle('on', mode === 'play' && !document.pointerLockElement && !lockFail);
   $('#vign').style.opacity = BM ? BM.danger * .8 : (boss.state === 'hunt' ? .55 : 0) + (slacking() && bossDist() < 7 ? .35 : 0);
 }
 function updateMenu(dt) {

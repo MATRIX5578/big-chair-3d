@@ -11,6 +11,9 @@ Open `index.html` in any modern browser, or play online via GitHub Pages.
 WASD move · Mouse look · E interact · Shift run · Esc pause (all rebindable in Settings)
 
 ## Changelog
+### v1.2
+- Fixed: "Click to look around" stuck when the browser or embedded page blocks mouse lock. The game now falls back to hold-and-drag to look, and retries the real lock on later clicks
+
 ### v1.1
 - New graphics pipeline: ambient occlusion, bloom, ACES color grading, vignette, film grain, anti-aliasing
 - New "Ultra" graphics setting (High = no AO, Low = no post-processing or shadows)
