@@ -62,6 +62,17 @@ If the browser blocks mouse lock, hold the mouse button and drag to look; a quic
 **Built with:** HTML, JavaScript and [Three.js](https://threejs.org/), in a single file.
 
 ## Changelog
+### v2.0 — rebuilt from scratch
+- New characters: sculpted faces, eyes, moustaches, real clothes, expressions, finger poses and dozens of animations
+- New office, apartment and city street, all remodelled with new materials, lighting, shadows and reflections
+- 30+ cutscenes: waking up, the bus, your first day, meetings, promotions, getting fired, the takeover and every ending
+- Pranks you pull on Hazem: whoopee cushion, sinking chair, salted coffee, stapler in jelly, printer chaos
+- The computer is now a real monitor on your desk that you lean in to use
+- You can see your own hands carrying coffee, files, the watering can and more
+- Run for the bus every morning: dodge crates, cones and trees
+- Boss mode reworked: thrown staplers, falling ceiling tiles, rolling chairs, pies from behind, paper-ball wars, strikes and a discipline combo
+- New clean HUD and menus, Arabic and English
+
 ### v1.2
 - Fixed: "Click to look around" stuck when the browser or embedded page blocks mouse lock. The game now falls back to hold-and-drag to look, and retries the real lock on later clicks
 
